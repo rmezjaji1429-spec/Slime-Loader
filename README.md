@@ -20,3 +20,7 @@ See [Runtime Architecture](docs/RUNTIME_ARCHITECTURE.md) for the runtime plan, a
 
 GitHub Actions builds the Android APK. See the Releases page for available builds.
 - Reads basic metadata from PC tModLoader `.tmod` packages and stores them without executing their assemblies.
+
+### Stable Android update signing
+
+For install-over-existing updates, configure the repository Actions secrets `SLIME_KEYSTORE_BASE64`, `SLIME_STORE_PASSWORD`, `SLIME_KEY_ALIAS`, and `SLIME_KEY_PASSWORD` with the same private signing keystore for every build. Never commit the keystore or its passwords to the repository. Builds without all four secrets use the debug variant and may not update an APK signed with a different certificate.
