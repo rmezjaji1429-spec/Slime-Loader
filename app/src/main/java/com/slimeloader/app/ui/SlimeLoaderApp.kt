@@ -146,25 +146,24 @@ fun SlimeLoaderApp() {
 
 private fun inspectModPackage(context: android.content.Context, uri: Uri): Result<String> = runCatching {
     val filename = getDisplayName(context, uri)
-    require(filename.lowercase().endsWith(".bl") || filename.lowercase().endsWith(".zip")) {
-        "الصيغة غير مدعومة؛ اختر ملف .bl أو .zip"
+    require(filename.lowercase().endsWith(".bl") || filename.lowercase().endsWith(".bmod") || filename.lowercase().endsWith(".zip")) {
+        "الصيغة غير مدعومة؛ اختر .bl أو .bmod أو .zip"
     }
     val input = context.contentResolver.openInputStream(uri) ?: error("تعذر فتح الملف")
-    val zip = java.util.zip.ZipInputStream(input)
     var manifestText: String? = null
-    zip.use { stream ->
+    java.util.zip.ZipInputStream(input).use { stream ->
         var entry = stream.nextEntry
         while (entry != null) {
-            val name = entry.name
-            val isManifest = name == "manifest.json" ||
-                (name.count { it == '/' } == 1 && name.substringAfter('/') == "manifest.json")
+            val entryName = entry.name.replace('\\\\', '/').trimStart('/')
+            val isManifest = entryName == "manifest.json" ||
+                (entryName.count { it == '/' } == 1 && entryName.substringAfter('/') == "manifest.json")
             if (!entry.isDirectory && isManifest) {
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(4096)
                 var total = 0
                 while (true) {
                     val count = stream.read(buffer)
-                    if (count <= 0) break
+                    if (count < 0) break
                     total += count
                     require(total <= 512 * 1024) { "ملف manifest.json أكبر من الحد المسموح" }
                     output.write(buffer, 0, count)
@@ -172,16 +171,22 @@ private fun inspectModPackage(context: android.content.Context, uri: Uri): Resul
                 manifestText = output.toString(Charsets.UTF_8.name())
                 break
             }
-            zip.closeEntry()
+            stream.closeEntry()
             entry = stream.nextEntry
         }
     }
-    val manifest = manifestText ?: error("لم يتم العثور على manifest.json داخل الحزمة")
-    val json = org.json.JSONObject(manifest)
-    val name = json.optString("name").takeIf { it.isNotBlank() } ?: error("اسم المود غير موجود في manifest")
-    val uid = json.optString("uid").takeIf { it.isNotBlank() } ?: json.optString("id").takeIf { it.isNotBlank() } ?: error("معرّف المود غير موجود في manifest")
-    val version = json.optString("version").takeIf { it.isNotBlank() } ?: "غير محدد"
-    "$name • $version • $uid"
+    val json = org.json.JSONObject(manifestText ?: error("لم يتم العثور على manifest.json"))
+    val uid = json.optString("uid")
+    val id = json.optString("id")
+    val name = json.optString("name")
+    val version = json.optString("version")
+    val formatVersion = json.optInt("blVersion", -1)
+    require(uid.matches(Regex("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"))) { "معرّف uid غير صالح" }
+    require(id.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,63}"))) { "معرّف id غير صالح" }
+    require(name.isNotBlank()) { "اسم المود غير موجود" }
+    require(version.isNotBlank()) { "رقم إصدار المود غير موجود" }
+    require(formatVersion == 3) { "صيغة الحزمة غير مدعومة؛ المطلوب blVersion 3" }
+    "$name • $version • $id"
 }
 
 private fun getDisplayName(context: android.content.Context, uri: Uri): String {
@@ -252,7 +257,7 @@ private fun ModsPage(
 ) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("مكتبة المودات", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text("استورد حزم .bl أو .zip التي تحتوي على manifest.json.", color = Muted, fontSize = 12.sp)
+        Text("استورد حزم .bl أو .bmod أو .zip بصيغة Bunny Loader الحالية.", color = Muted, fontSize = 12.sp)
         Button(onClick = onPick, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)) {
             Icon(Icons.Default.Extension, contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -281,7 +286,7 @@ private fun ModsPage(
                 }
             }
         }
-        Text("يتم فحص manifest.json للحزمة. التفعيل يحفظ اختيارك فقط؛ تشغيل الحزم داخل Terraria يحتاج محركًا منفصلًا.", color = Muted, fontSize = 11.sp)
+        Text("يتم التحقق من بيانات الحزمة وصيغة blVersion 3. التفعيل يحفظ اختيارك فقط؛ تشغيل المودات داخل Terraria غير متاح بعد.", color = Muted, fontSize = 11.sp)
     }
 }
 
