@@ -1,7 +1,13 @@
 package com.slimeloader.app.ui
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
@@ -14,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +40,22 @@ private enum class Page(val label: String) {
 @Composable
 fun SlimeLoaderApp() {
     var page by remember { mutableStateOf(Page.Home) }
+    var selectedMods by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+            selectedMods = (selectedMods + uris).distinct()
+        }
+    }
 
     Scaffold(
         containerColor = Navy,
@@ -80,35 +103,40 @@ fun SlimeLoaderApp() {
             Spacer(Modifier.height(22.dp))
 
             when (page) {
-                Page.Home -> HomePage()
+                Page.Home -> HomePage(selectedMods.size)
+                Page.Mods -> ModsPage(
+                    mods = selectedMods,
+                    fileName = { uri -> getDisplayName(context, uri) },
+                    onPick = { picker.launch(arrayOf("*/*")) },
+                    onRemove = { uri -> selectedMods = selectedMods.filterNot { it == uri } }
+                )
                 else -> EmptyPage(page.label)
             }
         }
     }
 }
 
+private fun getDisplayName(context: android.content.Context, uri: Uri): String {
+    var name: String? = null
+    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        if (index >= 0 && cursor.moveToFirst()) name = cursor.getString(index)
+    }
+    return name ?: uri.lastPathSegment ?: "ملف بدون اسم"
+}
+
 @Composable
 private fun PixelSlime() {
     Column(
-        modifier = Modifier
-            .size(width = 54.dp, height = 48.dp)
-            .background(Panel, RoundedCornerShape(8.dp))
-            .padding(7.dp),
+        modifier = Modifier.size(width = 54.dp, height = 48.dp)
+            .background(Panel, RoundedCornerShape(8.dp)).padding(7.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Pixel(Cyan); Pixel(Cyan); Pixel(Cyan); Pixel(Cyan)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Pixel(Cyan); Pixel(Color.White); Pixel(Cyan); Pixel(Cyan)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Pixel(Cyan); Pixel(Cyan); Pixel(Cyan); Pixel(Cyan)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Pixel(Color(0xFF22AFC6)); Pixel(Cyan); Pixel(Cyan); Pixel(Color(0xFF22AFC6))
-        }
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { Pixel(Cyan); Pixel(Cyan); Pixel(Cyan); Pixel(Cyan) }
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { Pixel(Cyan); Pixel(Color.White); Pixel(Cyan); Pixel(Cyan) }
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { Pixel(Cyan); Pixel(Cyan); Pixel(Cyan); Pixel(Cyan) }
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { Pixel(Color(0xFF22AFC6)); Pixel(Cyan); Pixel(Cyan); Pixel(Color(0xFF22AFC6)) }
     }
 }
 
@@ -118,58 +146,74 @@ private fun Pixel(color: Color) {
 }
 
 @Composable
-private fun HomePage() {
+private fun HomePage(modCount: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
                 Text("أهلاً بك في Slime Loader", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(7.dp))
-                Text(
-                    "مكانك لإدارة إضافات Terraria Mobile.",
-                    color = Muted,
-                    fontSize = 13.sp
-                )
+                Text("مكانك لإدارة إضافات Terraria Mobile.", color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(Gold, RoundedCornerShape(1.dp)))
                     Spacer(Modifier.width(8.dp))
-                    Text("إصدار تجريبي 0.1.0", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("إصدار تجريبي 0.2.0", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            StatusTile("المودات", "0", Modifier.weight(1f))
-            StatusTile("الحالة", "قريباً", Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatusTile("المودات المستوردة", modCount.toString(), Modifier.weight(1f))
+            StatusTile("تشغيل المودات", "غير مفعّل", Modifier.weight(1f))
         }
-
         Text("الوصول السريع", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-        QuickCard("المودات", "استعراض وإدارة المودات")
+        QuickCard("المودات", "استيراد ملفات المودات من جهازك")
         QuickCard("التنزيلات", "ملفاتك التي تم تنزيلها")
         QuickCard("السجل", "رسائل وتشخيصات التطبيق")
+        Text("يمكنك الآن إضافة ملفات إلى قائمة المودات. تشغيلها داخل Terraria لم يُفعّل بعد.", color = Muted, fontSize = 11.sp)
+    }
+}
 
-        Text(
-            "تنبيه: تحميل المودات وتشغيل اللعبة غير مفعّل في هذه النسخة.",
-            color = Muted,
-            fontSize = 11.sp
-        )
+@Composable
+private fun ModsPage(
+    mods: List<Uri>,
+    fileName: (Uri) -> String,
+    onPick: () -> Unit,
+    onRemove: (Uri) -> Unit
+) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("مكتبة المودات", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("اختر ملفات المودات من جهازك لإضافتها إلى القائمة.", color = Muted, fontSize = 12.sp)
+        Button(onClick = onPick, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)) {
+            Icon(Icons.Default.Extension, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("استيراد ملفات")
+        }
+        Text("الملفات المضافة: ${mods.size}", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        if (mods.isEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                Text("ما أضفت أي ملفات حتى الآن.", color = Muted, modifier = Modifier.padding(18.dp))
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(mods, key = { it.toString() }) { uri ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Extension, contentDescription = null, tint = Cyan)
+                            Spacer(Modifier.width(10.dp))
+                            Text(fileName(uri), color = Color.White, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                            TextButton(onClick = { onRemove(uri) }) { Text("حذف", color = Gold) }
+                        }
+                    }
+                }
+            }
+        }
+        Text("ملاحظة: هذه الخطوة تستورد الملفات وتعرضها فقط؛ لا يتم تثبيت المود أو تشغيله داخل اللعبة بعد.", color = Muted, fontSize = 11.sp)
     }
 }
 
 @Composable
 private fun StatusTile(title: String, value: String, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = PanelLight),
-        shape = RoundedCornerShape(8.dp)
-    ) {
+    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = PanelLight), shape = RoundedCornerShape(8.dp)) {
         Column(Modifier.padding(14.dp)) {
             Text(title, color = Muted, fontSize = 11.sp)
             Spacer(Modifier.height(5.dp))
@@ -180,15 +224,8 @@ private fun StatusTile(title: String, value: String, modifier: Modifier = Modifi
 
 @Composable
 private fun QuickCard(title: String, subtitle: String) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 15.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 15.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).background(Cyan, RoundedCornerShape(1.dp)))
             Spacer(Modifier.width(12.dp))
             Column {
@@ -202,11 +239,7 @@ private fun QuickCard(title: String, subtitle: String) {
 
 @Composable
 private fun EmptyPage(title: String) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
             Text(title, color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
