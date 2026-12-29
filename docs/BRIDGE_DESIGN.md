@@ -32,6 +32,7 @@ This is a transport implementation, not proof of a successful device connection.
 
 1. Build both apps.
 2. Configure one persistent signing certificate for both.
-3. Install both on one device.
+3. Install the managed probe first (it declares the signature permission), then install Slime Loader.
+4. Install both on one device.
 4. Verify `runtime.hello` and `runtime.health`.
 5. Add a harmless component registration contract only after transport verification.
