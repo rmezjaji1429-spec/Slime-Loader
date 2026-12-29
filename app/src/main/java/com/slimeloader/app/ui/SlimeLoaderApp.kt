@@ -170,25 +170,36 @@ private fun inspectModPackage(context: android.content.Context, uri: Uri): Resul
     }
     val input = context.contentResolver.openInputStream(uri) ?: error("تعذر فتح الملف")
     var manifestText: String? = null
+    var hasMainScript = false
+    var fileCount = 0
     java.util.zip.ZipInputStream(input).use { stream ->
         var entry = stream.nextEntry
+        var entryCount = 0
         while (entry != null) {
+            entryCount++
+            require(entryCount <= 10000) { "الحزمة تحتوي على عدد كبير جدًا من الملفات" }
             val entryName = entry.name.trimStart('/')
-            val isManifest = entryName == "manifest.json" ||
-                (entryName.count { it == '/' } == 1 && entryName.substringAfter('/') == "manifest.json")
-            if (!entry.isDirectory && isManifest) {
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(4096)
-                var total = 0
-                while (true) {
-                    val count = stream.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    require(total <= 512 * 1024) { "ملف manifest.json أكبر من الحد المسموح" }
-                    output.write(buffer, 0, count)
+            if (!entry.isDirectory) {
+                fileCount++
+                val isManifest = entryName == "manifest.json" ||
+                    (entryName.count { it == '/' } == 1 && entryName.substringAfter('/') == "manifest.json")
+                if (isManifest && manifestText == null) {
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(4096)
+                    var total = 0
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= 512 * 1024) { "ملف manifest.json أكبر من الحد المسموح" }
+                        output.write(buffer, 0, count)
+                    }
+                    manifestText = output.toString(Charsets.UTF_8.name())
+                } else if (entryName == "content/main.js" || entryName.endsWith("/content/main.js")) {
+                    hasMainScript = true
+                    // Do not execute or load script contents during inspection.
+                    while (stream.read(ByteArray(4096)) >= 0) { }
                 }
-                manifestText = output.toString(Charsets.UTF_8.name())
-                break
             }
             stream.closeEntry()
             entry = stream.nextEntry
@@ -205,7 +216,8 @@ private fun inspectModPackage(context: android.content.Context, uri: Uri): Resul
     require(name.isNotBlank()) { "اسم المود غير موجود" }
     require(version.isNotBlank()) { "رقم إصدار المود غير موجود" }
     require(formatVersion == 3) { "صيغة الحزمة غير مدعومة؛ المطلوب blVersion 3" }
-    "$name • $version • $id"
+    val entrypointStatus = if (hasMainScript) "main.js موجود" else "main.js غير موجود"
+    "$name • $version • $id • $entrypointStatus • $fileCount ملف"
 }
 
 private fun getDisplayName(context: android.content.Context, uri: Uri): String {
