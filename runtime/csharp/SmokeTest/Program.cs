@@ -34,3 +34,19 @@ sealed class TestContext : IModContext
 
     public string? GetSetting(string key) => null;
 }
+
+using SlimeLoader.CSharpApi.Bridge;
+
+var hello = new BridgeRequest(BridgeProtocol.Version, "probe-1", BridgeProtocol.Hello, "");
+if (BridgeValidation.Validate(hello) is not null)
+    throw new InvalidOperationException("Valid bridge hello was rejected.");
+
+var blocked = hello with { Operation = "assembly.load" };
+if (BridgeValidation.Validate(blocked) != "operation_not_allowed")
+    throw new InvalidOperationException("Unknown bridge operation was not rejected.");
+
+var reply = new BridgeResponse(BridgeProtocol.Version, "probe-1", true, "ready", "", null);
+if (BridgeValidation.ValidateResponse(hello, reply) is not null)
+    throw new InvalidOperationException("Valid bridge response was rejected.");
+
+Console.WriteLine("Slime bridge protocol smoke test passed.");
