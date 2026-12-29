@@ -265,7 +265,7 @@ private fun installModPackage(context: android.content.Context, uri: Uri): Resul
 
 private fun removeInstalledPackage(uri: Uri) {
     if (uri.scheme == "file") {
-        val directory = uri.path?.let(::java.io.File) ?: return
+        val directory = uri.path?.let { java.io.File(it) } ?: return
         val canonical = directory.canonicalFile
         val parent = canonical.parentFile ?: return
         if (parent.name == "mods" && canonical.name.matches(Regex("(?i)[0-9a-f-]{36}"))) {
