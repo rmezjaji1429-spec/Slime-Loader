@@ -18,11 +18,18 @@ Keep two problems separate:
 
 The existing .NET 10 CI smoke test is not proof of Android runtime support. The existing JNI library is not proof of Terraria integration. Both labels must remain explicit in the app and documentation.
 
+## Implemented next checkpoint: Android C# runtime probe
+
+A separate .NET 10 Android app now lives at `runtime/android/ManagedRuntimeProbe`. It uses the supported .NET for Android application model (Mono runtime on .NET 10) to run a tiny C# activity on Android and display the runtime framework and process architecture.
+
+GitHub Actions installs the .NET Android workload, builds this probe, and uploads its APK as the `slime-managed-runtime-probe` workflow artifact. This probe is deliberately separate from the Kotlin Slime Loader app. It proves that C# code can run in an Android app built with .NET; it does **not** embed Mono inside the existing Kotlin app, load arbitrary mod DLLs, or communicate with Terraria.
+
 ## Next acceptance tests
 
-- Build and package the runtime for Android ARM64 using a supported distribution and its applicable license.
-- Launch a tiny user-authored C# component through the Slime host API on Android.
-- Verify that a component can log, read a harmless setting, fail without crashing the app, and shut down cleanly.
+- Confirm the CI build produces the probe APK artifact.
+- Install the probe on an ARM64 Android device and confirm it reports its runtime and architecture.
+- Design a supported bridge between the Kotlin host and a managed runtime. Do not assume a .NET Android app library can simply be loaded into a Kotlin APK.
+- Only after the bridge is demonstrated, add a tiny synthetic C# extension using a narrow host API.
 - Keep the Terraria adapter marked unavailable until a supported and documented integration path is established for an exact game build.
 
 ## Official references
