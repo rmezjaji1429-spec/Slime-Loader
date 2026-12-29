@@ -154,7 +154,7 @@ private fun inspectModPackage(context: android.content.Context, uri: Uri): Resul
     java.util.zip.ZipInputStream(input).use { stream ->
         var entry = stream.nextEntry
         while (entry != null) {
-            val entryName = entry.name.replace('\\\\', '/').trimStart('/')
+            val entryName = entry.name.trimStart('/')
             val isManifest = entryName == "manifest.json" ||
                 (entryName.count { it == '/' } == 1 && entryName.substringAfter('/') == "manifest.json")
             if (!entry.isDirectory && isManifest) {
