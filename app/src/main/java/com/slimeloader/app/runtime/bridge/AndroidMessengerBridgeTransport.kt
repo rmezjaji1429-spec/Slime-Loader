@@ -43,6 +43,7 @@ class AndroidMessengerBridgeTransport(
                 )
                 var bound = false
                 var finished = false
+                lateinit var connection: ServiceConnection
 
                 fun unbind() {
                     if (bound) {
@@ -75,7 +76,7 @@ class AndroidMessengerBridgeTransport(
                     }
                 )
 
-                val connection = object : ServiceConnection {
+                connection = object : ServiceConnection {
                     override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                         if (finished || !continuation.isActive || binder == null) return
                         try {
