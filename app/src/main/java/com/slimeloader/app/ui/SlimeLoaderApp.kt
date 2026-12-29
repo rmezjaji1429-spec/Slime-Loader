@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.slimeloader.app.runtime.NativeEngine
 
 private val Navy = Color(0xFF071522)
 private val Panel = Color(0xFF102638)
@@ -48,6 +49,7 @@ fun SlimeLoaderApp() {
     var page by remember { mutableStateOf(Page.Home) }
     val context = LocalContext.current
     var gameInfo by remember { mutableStateOf(checkTerrariaInstall(context)) }
+    val engineStatus = remember { runCatching { org.json.JSONObject(NativeEngine.status()) } }
     val prefs = remember { context.getSharedPreferences("slime_loader", android.content.Context.MODE_PRIVATE) }
     var selectedMods by remember { mutableStateOf(prefs.getStringSet("mods", emptySet())!!.map { Uri.parse(it) }) }
     var logs by remember { mutableStateOf(prefs.getString("logs", "تم تشغيل Slime Loader.") ?: "تم تشغيل Slime Loader.") }
@@ -143,7 +145,7 @@ fun SlimeLoaderApp() {
             Spacer(Modifier.height(22.dp))
 
             when (page) {
-                Page.Home -> HomePage(selectedMods.size, gameInfo) { gameInfo = checkTerrariaInstall(context) }
+                Page.Home -> HomePage(selectedMods.size, gameInfo, engineStatus) { gameInfo = checkTerrariaInstall(context) }
                 Page.Mods -> ModsPage(
                     mods = selectedMods,
                     busy = busy,
@@ -363,7 +365,7 @@ private fun Pixel(color: Color) {
 }
 
 @Composable
-private fun HomePage(modCount: Int, gameInfo: TerrariaInstallInfo, onRefreshGame: () -> Unit) {
+private fun HomePage(modCount: Int, gameInfo: TerrariaInstallInfo, engineStatus: Result<org.json.JSONObject>, onRefreshGame: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -375,7 +377,20 @@ private fun HomePage(modCount: Int, gameInfo: TerrariaInstallInfo, onRefreshGame
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(Gold, RoundedCornerShape(1.dp)))
                     Spacer(Modifier.width(8.dp))
-                    Text("إصدار تجريبي 0.7.0", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("إصدار تجريبي 0.7.1", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("محرك Slime", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                if (engineStatus.isSuccess) {
+                    val status = engineStatus.getOrThrow()
+                    Text("النواة الأصلية: تعمل", color = Cyan, fontSize = 13.sp)
+                    Text("الإصدار: " + status.optString("version", "غير معروف") + " • API " + status.optInt("apiVersion", 0), color = Muted, fontSize = 11.sp)
+                    Text("الحالة: تمهيد فقط — ربط Terraria وتشغيل المودات غير متاح", color = Gold, fontSize = 11.sp)
+                } else {
+                    Text("تعذر تحميل النواة الأصلية: " + (engineStatus.exceptionOrNull()?.javaClass?.simpleName ?: "خطأ"), color = Gold, fontSize = 11.sp)
                 }
             }
         }
@@ -522,7 +537,7 @@ private fun SettingsPage(modCount: Int) {
         Text("الإعدادات", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         StatusTile("الملفات المحفوظة", modCount.toString(), Modifier.fillMaxWidth())
         Text("يتم حفظ قائمة الملفات محليًا على جهازك.", color = Muted, fontSize = 12.sp)
-        Text("إصدار التطبيق: 0.7.0 (تجريبي)", color = Gold, fontSize = 12.sp)
+        Text("إصدار التطبيق: 0.7.1 (تجريبي)", color = Gold, fontSize = 12.sp)
         OutlinedButton(
             onClick = {
                 runCatching {
