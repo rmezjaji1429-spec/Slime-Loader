@@ -72,7 +72,7 @@ jobs:
           files: app/build/outputs/apk/${{ steps.signing.outputs.variant == 'Release' && 'release/app-release.apk' || 'debug/app-debug.apk' }}
           body: |
             Automatic development build of Slime Loader.
-            Version 0.6.0.
+            Version 0.7.0.
             If signing secrets are configured, this APK uses the persistent release key.
             Otherwise, this is a debug build and may not update an APK signed with a different key.
             PC .tmod files can be inspected and stored only; execution and Terraria integration are not implemented.
