@@ -66,3 +66,12 @@ and sample component compile and execute in the CI environment. It does **not**
 prove that C# can execute inside the Android app, does not load `.tmod` files,
 and does not provide Terraria or tModLoader APIs. The next milestone is to
 evaluate an Android-hosted .NET runtime and its packaging/deployment model.
+
+## Current Android app behavior for .tmod
+
+Slime Loader now recognizes the tModLoader container header and reads its
+metadata table (loader version, mod name/version, file count, and DLL count).
+It stores the original package as an opaque file. It does not extract or load
+assemblies, verify the stored hash/signature, execute code, or connect the mod
+to Terraria. The parser has unit tests for valid metadata, invalid headers,
+and unsafe paths. This is a package-inspection milestone only.
