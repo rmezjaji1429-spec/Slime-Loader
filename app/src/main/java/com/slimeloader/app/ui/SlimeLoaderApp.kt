@@ -316,7 +316,7 @@ private fun HomePage(modCount: Int, enabledCount: Int, gameInfo: TerrariaInstall
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(Gold, RoundedCornerShape(1.dp)))
                     Spacer(Modifier.width(8.dp))
-                    Text("إصدار تجريبي 0.4.0", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("إصدار تجريبي 0.5.0", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -494,7 +494,7 @@ private fun SettingsPage(modCount: Int, enabledCount: Int) {
         StatusTile("الملفات المحفوظة", modCount.toString(), Modifier.fillMaxWidth())
         StatusTile("المودات المحددة كتفعيل", enabledCount.toString(), Modifier.fillMaxWidth())
         Text("يتم حفظ قائمة الملفات وحالات التفعيل محليًا على جهازك.", color = Muted, fontSize = 12.sp)
-        Text("إصدار التطبيق: 0.4.0 (تجريبي)", color = Gold, fontSize = 12.sp)
+        Text("إصدار التطبيق: 0.5.0 (تجريبي)", color = Gold, fontSize = 12.sp)
         Text("تنبيه: لا يوجد حتى الآن محرك لتشغيل المودات داخل Terraria.", color = Muted, fontSize = 11.sp)
     }
 }
