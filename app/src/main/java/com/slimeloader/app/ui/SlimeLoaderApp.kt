@@ -45,9 +45,11 @@ fun SlimeLoaderApp() {
     var selectedMods by remember { mutableStateOf(prefs.getStringSet("mods", emptySet())!!.map { Uri.parse(it) }) }
     var enabledMods by remember { mutableStateOf(prefs.getStringSet("enabled_mods", emptySet())!!.toSet()) }
     var logs by remember { mutableStateOf(prefs.getString("logs", "تم تشغيل Slime Loader.") ?: "تم تشغيل Slime Loader.") }
+    var modLabels by remember { mutableStateOf(runCatching { val obj = org.json.JSONObject(prefs.getString("mod_labels", "{}") ?: "{}"); buildMap { val keys = obj.keys(); while (keys.hasNext()) { val key = keys.next(); put(key, obj.optString(key)) } } }.getOrDefault(emptyMap())) }
     LaunchedEffect(selectedMods) { prefs.edit().putStringSet("mods", selectedMods.map { it.toString() }.toSet()).apply() }
     LaunchedEffect(enabledMods) { prefs.edit().putStringSet("enabled_mods", enabledMods).apply() }
     LaunchedEffect(logs) { prefs.edit().putString("logs", logs.take(5000)).apply() }
+    LaunchedEffect(modLabels) { val obj = org.json.JSONObject(); modLabels.forEach { (key, value) -> obj.put(key, value) }; prefs.edit().putString("mod_labels", obj.toString()).apply() }
     fun addLog(message: String) { logs = (message + "\n" + logs).take(5000) }
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -60,9 +62,21 @@ fun SlimeLoaderApp() {
                     )
                 }
             }
-            val fresh = uris.filterNot { it in selectedMods }
+            val accepted = mutableListOf<Uri>()
+            uris.forEach { uri ->
+                val result = inspectModPackage(context, uri)
+                if (result.isSuccess) {
+                    val label = result.getOrThrow()
+                    accepted += uri
+                    modLabels = modLabels + (uri.toString() to label)
+                    addLog("تم التحقق من الحزمة: $label")
+                } else {
+                    addLog("تعذر استيراد ${getDisplayName(context, uri)}: ${result.exceptionOrNull()?.message ?: "حزمة غير صالحة"}")
+                }
+            }
+            val fresh = accepted.filterNot { it in selectedMods }
             selectedMods = (selectedMods + fresh).distinct()
-            if (fresh.isNotEmpty()) addLog("تم استيراد ${fresh.size} ملف/ملفات.")
+            if (fresh.isNotEmpty()) addLog("أضيفت ${fresh.size} حزمة إلى المكتبة.")
         }
     }
 
@@ -116,7 +130,7 @@ fun SlimeLoaderApp() {
                 Page.Mods -> ModsPage(
                     mods = selectedMods,
                     enabledMods = enabledMods,
-                    fileName = { uri -> getDisplayName(context, uri) },
+                    fileName = { uri -> modLabels[uri.toString()] ?: getDisplayName(context, uri) },
                     onPick = { picker.launch(arrayOf("*/*")) },
                     onToggle = { uri -> enabledMods = if (uri.toString() in enabledMods) enabledMods - uri.toString() else enabledMods + uri.toString() },
                     onRemove = { uri -> selectedMods = selectedMods.filterNot { it == uri }; enabledMods = enabledMods - uri.toString(); addLog("تم حذف ${getDisplayName(context, uri)} من المكتبة.") }
@@ -127,6 +141,47 @@ fun SlimeLoaderApp() {
             }
         }
     }
+}
+
+
+private fun inspectModPackage(context: android.content.Context, uri: Uri): Result<String> = runCatching {
+    val filename = getDisplayName(context, uri)
+    require(filename.lowercase().endsWith(".bl") || filename.lowercase().endsWith(".zip")) {
+        "الصيغة غير مدعومة؛ اختر ملف .bl أو .zip"
+    }
+    val input = context.contentResolver.openInputStream(uri) ?: error("تعذر فتح الملف")
+    val zip = java.util.zip.ZipInputStream(input)
+    var manifestText: String? = null
+    zip.use { stream ->
+        var entry = stream.nextEntry
+        while (entry != null) {
+            val name = entry.name.replace('\\\\', '/')
+            val isManifest = name == "manifest.json" ||
+                (name.count { it == '/' } == 1 && name.substringAfter('/') == "manifest.json")
+            if (!entry.isDirectory && isManifest) {
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(4096)
+                var total = 0
+                while (true) {
+                    val count = stream.read(buffer)
+                    if (count <= 0) break
+                    total += count
+                    require(total <= 512 * 1024) { "ملف manifest.json أكبر من الحد المسموح" }
+                    output.write(buffer, 0, count)
+                }
+                manifestText = output.toString(Charsets.UTF_8.name())
+                break
+            }
+            zip.closeEntry()
+            entry = stream.nextEntry
+        }
+    }
+    val manifest = manifestText ?: error("لم يتم العثور على manifest.json داخل الحزمة")
+    val json = org.json.JSONObject(manifest)
+    val name = json.optString("name").takeIf { it.isNotBlank() } ?: error("اسم المود غير موجود في manifest")
+    val uid = json.optString("uid").takeIf { it.isNotBlank() } ?: json.optString("id").takeIf { it.isNotBlank() } ?: error("معرّف المود غير موجود في manifest")
+    val version = json.optString("version").takeIf { it.isNotBlank() } ?: "غير محدد"
+    "$name • $version • $uid"
 }
 
 private fun getDisplayName(context: android.content.Context, uri: Uri): String {
@@ -197,7 +252,7 @@ private fun ModsPage(
 ) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("مكتبة المودات", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text("اختر ملفات المودات من جهازك لإضافتها إلى القائمة.", color = Muted, fontSize = 12.sp)
+        Text("استورد حزم .bl أو .zip التي تحتوي على manifest.json.", color = Muted, fontSize = 12.sp)
         Button(onClick = onPick, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)) {
             Icon(Icons.Default.Extension, contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -226,7 +281,7 @@ private fun ModsPage(
                 }
             }
         }
-        Text("التفعيل يحفظ اختيارك داخل Slime Loader فقط. تحميل المود داخل Terraria غير متاح حتى الآن.", color = Muted, fontSize = 11.sp)
+        Text("يتم فحص manifest.json للحزمة. التفعيل يحفظ اختيارك فقط؛ تشغيل الحزم داخل Terraria يحتاج محركًا منفصلًا.", color = Muted, fontSize = 11.sp)
     }
 }
 
