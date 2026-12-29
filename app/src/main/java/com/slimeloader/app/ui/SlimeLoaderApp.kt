@@ -138,7 +138,7 @@ fun SlimeLoaderApp() {
                 )
                 Page.Logs -> LogsPage(logs = logs, onClear = { logs = "تم مسح السجل." })
                 Page.Settings -> SettingsPage(modCount = selectedMods.size, enabledCount = enabledMods.size)
-                Page.Downloads -> EmptyPage(page.label)
+                Page.Downloads -> DownloadsPage()
             }
         }
     }
@@ -365,6 +365,33 @@ private fun QuickCard(title: String, subtitle: String) {
                 Text(subtitle, color = Muted, fontSize = 11.sp)
             }
         }
+    }
+}
+
+@Composable
+private fun DownloadsPage() {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("التنزيلات", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("إصدارات Slime Loader", color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("من هنا تقدر تفتح صفحة الإصدارات وتحمل أحدث APK منشور للمشروع.", color = Muted, fontSize = 12.sp)
+                Button(
+                    onClick = {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://github.com/rmezjaji1429-spec/Slime-Loader/releases"))
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("فتح صفحة تحميل الإصدارات")
+                }
+            }
+        }
+        Text("التنزيل يتم من GitHub. تأكد من اختيار أحدث إصدار منشور.", color = Muted, fontSize = 11.sp)
     }
 }
 
