@@ -41,6 +41,7 @@ private enum class Page(val label: String) {
 fun SlimeLoaderApp() {
     var page by remember { mutableStateOf(Page.Home) }
     val context = LocalContext.current
+    var gameInfo by remember { mutableStateOf(checkTerrariaInstall(context)) }
     val prefs = remember { context.getSharedPreferences("slime_loader", android.content.Context.MODE_PRIVATE) }
     var selectedMods by remember { mutableStateOf(prefs.getStringSet("mods", emptySet())!!.map { Uri.parse(it) }) }
     var enabledMods by remember { mutableStateOf(prefs.getStringSet("enabled_mods", emptySet())!!.toSet()) }
@@ -126,7 +127,7 @@ fun SlimeLoaderApp() {
             Spacer(Modifier.height(22.dp))
 
             when (page) {
-                Page.Home -> HomePage(selectedMods.size, enabledMods.size)
+                Page.Home -> HomePage(selectedMods.size, enabledMods.size, gameInfo) { gameInfo = checkTerrariaInstall(context) }
                 Page.Mods -> ModsPage(
                     mods = selectedMods,
                     enabledMods = enabledMods,
@@ -143,6 +144,24 @@ fun SlimeLoaderApp() {
     }
 }
 
+
+
+private data class TerrariaInstallInfo(
+    val installed: Boolean,
+    val versionName: String? = null
+)
+
+private fun checkTerrariaInstall(context: android.content.Context): TerrariaInstallInfo {
+    val packageName = "com.and.games505.TerrariaPaid"
+    return try {
+        val packageInfo = context.packageManager.getPackageInfo(packageName, 0)
+        TerrariaInstallInfo(installed = true, versionName = packageInfo.versionName)
+    } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+        TerrariaInstallInfo(installed = false)
+    } catch (_: Exception) {
+        TerrariaInstallInfo(installed = false)
+    }
+}
 
 private fun inspectModPackage(context: android.content.Context, uri: Uri): Result<String> = runCatching {
     val filename = getDisplayName(context, uri)
@@ -219,7 +238,7 @@ private fun Pixel(color: Color) {
 }
 
 @Composable
-private fun HomePage(modCount: Int, enabledCount: Int) {
+private fun HomePage(modCount: Int, enabledCount: Int, gameInfo: TerrariaInstallInfo, onRefreshGame: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
@@ -231,6 +250,25 @@ private fun HomePage(modCount: Int, enabledCount: Int) {
                     Box(Modifier.size(8.dp).background(Gold, RoundedCornerShape(1.dp)))
                     Spacer(Modifier.width(8.dp))
                     Text("إصدار تجريبي 0.4.0", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("حالة Terraria", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(
+                    if (gameInfo.installed) "تم العثور على نسخة Google Play" else "لم يتم العثور على نسخة Google Play",
+                    color = if (gameInfo.installed) Cyan else Gold,
+                    fontSize = 13.sp
+                )
+                if (gameInfo.installed) {
+                    Text("الإصدار المثبّت: ${gameInfo.versionName ?: "غير معروف"}", color = Muted, fontSize = 12.sp)
+                    Text("معرّف الحزمة: com.and.games505.TerrariaPaid", color = Muted, fontSize = 10.sp)
+                } else {
+                    Text("تأكد أن Terraria مثبتة من Google Play.", color = Muted, fontSize = 11.sp)
+                }
+                OutlinedButton(onClick = onRefreshGame, modifier = Modifier.fillMaxWidth()) {
+                    Text("إعادة فحص اللعبة", color = Cyan)
                 }
             }
         }
