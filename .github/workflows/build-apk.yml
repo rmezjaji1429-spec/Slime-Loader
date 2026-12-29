@@ -41,21 +41,6 @@ jobs:
       - name: Install .NET Android workload
         run: dotnet workload install android
 
-      - name: Build Android C# runtime probe
-        run: dotnet build runtime/android/ManagedRuntimeProbe/ManagedRuntimeProbe.csproj --configuration Release
-
-      - name: Upload Android C# runtime probe
-        uses: actions/upload-artifact@v4
-        with:
-          name: slime-managed-runtime-probe
-          path: runtime/android/ManagedRuntimeProbe/bin/Release/net10.0-android/*.apk
-          if-no-files-found: error
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
       - name: Prepare signing mode
         id: signing
         shell: bash
@@ -72,6 +57,37 @@ jobs:
             echo "Signing secrets are not configured; producing a DEBUG build."
             echo "variant=Debug" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Build Android C# runtime probe
+        shell: bash
+        env:
+          SLIME_KEYSTORE_PATH: ${{ runner.temp }}/slime-upload.jks
+          SLIME_STORE_PASSWORD: ${{ secrets.SLIME_STORE_PASSWORD }}
+          SLIME_KEY_ALIAS: ${{ secrets.SLIME_KEY_ALIAS }}
+          SLIME_KEY_PASSWORD: ${{ secrets.SLIME_KEY_PASSWORD }}
+        run: |
+          if [[ "${{ steps.signing.outputs.variant }}" == "Release" ]]; then
+            dotnet build runtime/android/ManagedRuntimeProbe/ManagedRuntimeProbe.csproj --configuration Release \
+              -p:AndroidKeyStore=true \
+              -p:AndroidSigningKeyStore="$SLIME_KEYSTORE_PATH" \
+              -p:AndroidSigningStorePass="$SLIME_STORE_PASSWORD" \
+              -p:AndroidSigningKeyAlias="$SLIME_KEY_ALIAS" \
+              -p:AndroidSigningKeyPass="$SLIME_KEY_PASSWORD"
+          else
+            dotnet build runtime/android/ManagedRuntimeProbe/ManagedRuntimeProbe.csproj --configuration Debug
+          fi
+
+      - name: Upload Android C# runtime probe
+        uses: actions/upload-artifact@v4
+        with:
+          name: slime-managed-runtime-probe
+          path: runtime/android/ManagedRuntimeProbe/bin/Release/net10.0-android/*.apk
+          if-no-files-found: error
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Run Android unit tests
         run: gradle --no-daemon testDebugUnitTest
