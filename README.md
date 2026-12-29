@@ -14,7 +14,7 @@ A mod shown in the library, or marked enabled locally, is **not running in the g
 
 ## Runtime development
 
-See [Runtime Architecture](docs/RUNTIME_ARCHITECTURE.md) for the runtime plan, and [PC C# Mod Compatibility](docs/PC_MOD_COMPATIBILITY.md) for the feasibility plan for Terraria PC / tModLoader C# mods.
+See [Runtime Architecture](docs/RUNTIME_ARCHITECTURE.md) for the runtime plan, [Managed Runtime Research](docs/MANAGED_RUNTIME_RESEARCH.md) for the Android C# runtime feasibility checkpoint, and [PC C# Mod Compatibility](docs/PC_MOD_COMPATIBILITY.md) for the feasibility plan for Terraria PC / tModLoader C# mods.
 
 ## Build
 
