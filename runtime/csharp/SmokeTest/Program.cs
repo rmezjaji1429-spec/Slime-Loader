@@ -1,4 +1,5 @@
 using SlimeLoader.CSharpApi;
+using SlimeLoader.CSharpApi.Bridge;
 
 var mod = new SampleMod();
 var context = new TestContext();
@@ -13,8 +14,6 @@ if (mod.Id != "sample.hello" || context.Messages.Count != 1)
 mod.OnUnload();
 Console.WriteLine("Slime Loader C# API smoke test passed.");
 
-
-using SlimeLoader.CSharpApi.Bridge;
 
 var hello = new BridgeRequest(BridgeProtocol.Version, "probe-1", BridgeProtocol.Hello, "");
 if (BridgeValidation.Validate(hello) is not null)
