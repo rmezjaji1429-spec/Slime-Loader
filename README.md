@@ -4,12 +4,13 @@ An Android companion app for managing Terraria Mobile mod packages, built with K
 
 ## Current status
 
-- Imports and validates supported mod package archives.
+- Imports and validates Bunny Loader-style `.bl`, `.bmod`, and `.zip` packages.
+- Inspects and stores PC tModLoader `.tmod` packages as opaque files (metadata only; no DLL execution or Terraria integration).
 - Extracts packages into Slime Loader's private storage.
 - Detects and launches the Google Play Terraria app.
 - Does not yet execute mod code or connect to Terraria's internal game API.
 
-A mod shown in the library, or marked enabled locally, is **not running in the game**.
+A mod shown in the library, or marked enabled locally, is **not running in the game**. A `.tmod` import is metadata inspection and storage only.
 
 ## Runtime development
 
