@@ -53,3 +53,16 @@ Build an original, maintainable mod-loading system for Terraria Mobile. The curr
 - Bunny Loader licensing: https://github.com/JonataOliveiraa/Bunny-Loader/blob/main/LICENSING.md
 - Bunny Loader contribution and repository rules: https://github.com/JonataOliveiraa/Bunny-Loader/blob/main/CONTRIBUTING.md
 - Bunny Loader mod/package concepts: https://github.com/JonataOliveiraa/Bunny-Loader
+
+## C# prototype checkpoint
+
+An initial standalone C# contract now lives at
+`runtime/csharp/SlimeLoader.CSharpApi`. It defines a minimal component
+lifecycle (`OnLoad` / `OnUnload`) and a narrow host context for logging
+and settings. `runtime/csharp/SmokeTest` exercises the contract, and the
+Android build workflow runs that smoke test with .NET 10 before building the APK.
+
+This is a CI-hosted prototype, not an Android runtime. It must not be described
+as support for PC `.tmod` packages or as Terraria integration. Android runtime
+hosting, isolation, package compatibility, and a legitimate game adapter remain
+separate uncompleted milestones.
