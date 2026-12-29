@@ -54,3 +54,15 @@ The project should proceed to a Terraria adapter only after a documented, author
 - tModLoader documentation: https://github.com/tModLoader/tModLoader/wiki
 - tModLoader source and licensing: https://github.com/tModLoader/tModLoader
 - .NET for Android documentation: https://learn.microsoft.com/dotnet/android/
+
+## C# API prototype status
+
+The repository now contains an initial standalone .NET 10 contract under
+`runtime/csharp/SlimeLoader.CSharpApi` and a smoke-test executable under
+`runtime/csharp/SmokeTest`. GitHub Actions compiles and runs this test.
+
+This is deliberately a host-API prototype only. It proves that the contract
+and sample component compile and execute in the CI environment. It does **not**
+prove that C# can execute inside the Android app, does not load `.tmod` files,
+and does not provide Terraria or tModLoader APIs. The next milestone is to
+evaluate an Android-hosted .NET runtime and its packaging/deployment model.
