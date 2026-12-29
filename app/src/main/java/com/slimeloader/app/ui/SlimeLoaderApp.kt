@@ -31,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.slimeloader.app.runtime.NativeEngine
+import com.slimeloader.app.runtime.bridge.AndroidMessengerBridgeTransport
+import com.slimeloader.app.runtime.bridge.BridgeProtocol
 
 private val Navy = Color(0xFF071522)
 private val Panel = Color(0xFF102638)
@@ -60,6 +62,25 @@ fun SlimeLoaderApp() {
     fun addLog(message: String) { logs = (message + "\n" + logs).take(5000) }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    var bridgeBusy by remember { mutableStateOf(false) }
+    var bridgeStatus by remember { mutableStateOf("لم يتم اختبار الاتصال بعد") }
+    fun testManagedBridge() {
+        if (bridgeBusy) return
+        bridgeBusy = true
+        scope.launch {
+            val result = runCatching {
+                AndroidMessengerBridgeTransport(context).exchange(
+                    AndroidMessengerBridgeTransport.newRequest(BridgeProtocol.OP_HELLO)
+                )
+            }
+            bridgeStatus = result.fold(
+                { response -> if (response.ok) "متصل: " + response.payload else "رفض الاتصال: " + response.errorCode },
+                { error -> "غير متصل: " + (error.message ?: error.javaClass.simpleName) }
+            )
+            addLog("اختبار جسر C#: " + bridgeStatus)
+            bridgeBusy = false
+        }
+    }
     fun addInstalled(installed: InstalledMod) {
         modLabels = modLabels + (installed.uri.toString() to installed.label)
         selectedMods = (selectedMods + installed.uri).distinct()
@@ -145,7 +166,7 @@ fun SlimeLoaderApp() {
             Spacer(Modifier.height(22.dp))
 
             when (page) {
-                Page.Home -> HomePage(selectedMods.size, gameInfo, engineStatus) { gameInfo = checkTerrariaInstall(context) }
+                Page.Home -> HomePage(selectedMods.size, gameInfo, engineStatus, bridgeStatus, bridgeBusy, ::testManagedBridge) { gameInfo = checkTerrariaInstall(context) }
                 Page.Mods -> ModsPage(
                     mods = selectedMods,
                     busy = busy,
@@ -365,7 +386,7 @@ private fun Pixel(color: Color) {
 }
 
 @Composable
-private fun HomePage(modCount: Int, gameInfo: TerrariaInstallInfo, engineStatus: Result<org.json.JSONObject>, onRefreshGame: () -> Unit) {
+private fun HomePage(modCount: Int, gameInfo: TerrariaInstallInfo, engineStatus: Result<org.json.JSONObject>, bridgeStatus: String, bridgeBusy: Boolean, onTestBridge: () -> Unit, onRefreshGame: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -377,7 +398,7 @@ private fun HomePage(modCount: Int, gameInfo: TerrariaInstallInfo, engineStatus:
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(Gold, RoundedCornerShape(1.dp)))
                     Spacer(Modifier.width(8.dp))
-                    Text("إصدار تجريبي 0.7.1", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("إصدار تجريبي 0.8.0", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -392,6 +413,21 @@ private fun HomePage(modCount: Int, gameInfo: TerrariaInstallInfo, engineStatus:
                 } else {
                     Text("تعذر تحميل النواة الأصلية: " + (engineStatus.exceptionOrNull()?.javaClass?.simpleName ?: "خطأ"), color = Gold, fontSize = 11.sp)
                 }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("جسر C# التجريبي", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(bridgeStatus, color = if (bridgeStatus.startsWith("متصل")) Cyan else Gold, fontSize = 11.sp)
+                Button(
+                    onClick = onTestBridge,
+                    enabled = !bridgeBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)
+                ) {
+                    Text(if (bridgeBusy) "جاري اختبار الاتصال..." else "اختبار اتصال بيئة C#")
+                }
+                Text("يتطلب تثبيت تطبيق Managed Runtime Probe وتطابق توقيع التطبيقين. الاختبار تشخيصي فقط.", color = Muted, fontSize = 10.sp)
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -537,7 +573,7 @@ private fun SettingsPage(modCount: Int) {
         Text("الإعدادات", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         StatusTile("الملفات المحفوظة", modCount.toString(), Modifier.fillMaxWidth())
         Text("يتم حفظ قائمة الملفات محليًا على جهازك.", color = Muted, fontSize = 12.sp)
-        Text("إصدار التطبيق: 0.7.1 (تجريبي)", color = Gold, fontSize = 12.sp)
+        Text("إصدار التطبيق: 0.8.0 (تجريبي)", color = Gold, fontSize = 12.sp)
         OutlinedButton(
             onClick = {
                 runCatching {
