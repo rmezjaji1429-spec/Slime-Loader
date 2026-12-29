@@ -13,7 +13,7 @@ A mod shown in the library, or marked enabled locally, is **not running in the g
 
 ## Runtime development
 
-See [Runtime Architecture](docs/RUNTIME_ARCHITECTURE.md) for the independent runtime plan, compatibility gates, and implementation phases.
+See [Runtime Architecture](docs/RUNTIME_ARCHITECTURE.md) for the runtime plan, and [PC C# Mod Compatibility](docs/PC_MOD_COMPATIBILITY.md) for the feasibility plan for Terraria PC / tModLoader C# mods.
 
 ## Build
 
