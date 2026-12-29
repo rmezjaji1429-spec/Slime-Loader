@@ -275,79 +275,8 @@ private fun inspectAndStoreTmod(context: android.content.Context, uri: Uri): Ins
     val modsRoot = java.io.File(context.filesDir, "mods")
     require(modsRoot.exists() || modsRoot.mkdirs()) { "تعذر إنشاء مجلد المودات" }
 
-    val parsed = context.contentResolver.openInputStream(uri)?.use { raw ->
-        val input = java.io.DataInputStream(java.io.BufferedInputStream(raw))
-        fun read7BitEncodedInt(): Int {
-            var result = 0
-            var shift = 0
-            while (shift < 35) {
-                val value = input.readUnsignedByte()
-                result = result or ((value and 0x7f) shl shift)
-                if ((value and 0x80) == 0) return result
-                shift += 7
-            }
-            error("طول نص غير صالح داخل ملف tmod")
-        }
-        fun readTmodString(): String {
-            val length = read7BitEncodedInt()
-            require(length in 0..4096) { "نص طويل أو غير صالح داخل ملف tmod" }
-            val bytes = ByteArray(length)
-            input.readFully(bytes)
-            return String(bytes, Charsets.UTF_8)
-        }
-        fun skipFully(length: Int) {
-            var remaining = length
-            while (remaining > 0) {
-                val skipped = input.skipBytes(remaining)
-                if (skipped > 0) {
-                    remaining -= skipped
-                } else {
-                    if (input.read() < 0) error("ملف tmod ناقص أو تالف")
-                    remaining--
-                }
-            }
-        }
-
-        val header = ByteArray(4)
-        input.readFully(header)
-        require(String(header, Charsets.US_ASCII) == "TMOD") { "ترويسة ملف tmod غير صحيحة" }
-        val loaderVersion = readTmodString()
-        skipFully(20) // Stored package hash; inspected, not treated as trusted.
-        skipFully(256) // Mod Browser signature.
-        val declaredDataLength = input.readInt().toLong() and 0xffffffffL
-        require(declaredDataLength <= 256L * 1024 * 1024) { "حجم بيانات tmod يتجاوز الحد المسموح" }
-        val modName = readTmodString()
-        val modVersion = readTmodString()
-        val count = input.readInt()
-        require(count in 0..10000) { "عدد الملفات داخل tmod غير صالح" }
-
-        var dllCount = 0
-        var totalCompressed = 0L
-        val compressedLengths = ArrayList<Int>(count)
-        repeat(count) {
-            val path = readTmodString()
-            val unpackedLength = input.readInt()
-            val compressedLength = input.readInt()
-            require(path.isNotBlank() && !path.startsWith("/") && !path.contains('\\') &&
-                !path.contains(':') && !path.contains('\u0000') &&
-                !path.split('/').any { it.isBlank() || it == ".." || it == "." }) {
-                "مسار غير آمن داخل tmod"
-            }
-            require(unpackedLength >= 0 && compressedLength >= 0) { "حجم ملف غير صالح داخل tmod" }
-            require(unpackedLength <= 128 * 1024 * 1024 && compressedLength <= 128 * 1024 * 1024) {
-                "أحد ملفات tmod يتجاوز الحد المسموح"
-            }
-            totalCompressed += compressedLength.toLong()
-            require(totalCompressed <= 256L * 1024 * 1024) { "الحزمة أكبر من الحد المسموح" }
-            if (path.endsWith(".dll", ignoreCase = true)) dllCount++
-            compressedLengths += compressedLength
-        }
-        // tMod files store the complete entry table first, followed by all
-        // compressed payloads in the same order.
-        compressedLengths.forEach(::skipFully)
-        require(modName.isNotBlank() && modName.length <= 120) { "اسم مود tmod غير صالح" }
-        require(modVersion.isNotBlank() && modVersion.length <= 40) { "إصدار مود tmod غير صالح" }
-        Triple(modName, modVersion, "$loaderVersion • $count ملف • $dllCount مكتبة DLL")
+    val parsed = context.contentResolver.openInputStream(uri)?.use { input ->
+        com.slimeloader.app.runtime.parseTmodMetadata(input)
     } ?: error("تعذر فتح ملف tmod")
 
     val uid = java.util.UUID.randomUUID().toString()
@@ -370,7 +299,7 @@ private fun inspectAndStoreTmod(context: android.content.Context, uri: Uri): Ins
         } ?: error("تعذر إعادة فتح ملف tmod")
         val destination = java.io.File(modsRoot, uid)
         require(staging.renameTo(destination)) { "تعذر حفظ ملف tmod" }
-        val label = "${parsed.first} • ${parsed.second} • tModLoader ${parsed.third} • فحص فقط"
+        val label = "${parsed.modName} • ${parsed.modVersion} • tModLoader ${parsed.tmodLoaderVersion} • ${parsed.fileCount} ملف • ${parsed.dllCount} DLL • فحص فقط"
         InstalledMod(Uri.fromFile(destination), label)
     } catch (error: Throwable) {
         staging.deleteRecursively()
