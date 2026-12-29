@@ -230,7 +230,7 @@ private fun HomePage(modCount: Int, enabledCount: Int) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(Gold, RoundedCornerShape(1.dp)))
                     Spacer(Modifier.width(8.dp))
-                    Text("إصدار تجريبي 0.2.0", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("إصدار تجريبي 0.4.0", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
