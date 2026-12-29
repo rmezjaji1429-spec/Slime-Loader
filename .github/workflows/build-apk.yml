@@ -94,7 +94,8 @@ jobs:
           files: app/build/outputs/apk/${{ steps.signing.outputs.variant == 'Release' && 'release/app-release.apk' || 'debug/app-debug.apk' }}
           body: |
             Automatic development build of Slime Loader.
-            Version 0.7.1.
+            Version 0.8.0.
+Includes a separate signature-protected C# Messenger probe APK artifact. Both apps must share a signing certificate for IPC.
             If signing secrets are configured, this APK uses the persistent release key.
             Otherwise, this is a debug build and may not update an APK signed with a different key.
             The native C++20 engine bootstrap is packaged through JNI. It is diagnostic-only; Terraria integration and mod execution are not implemented. PC .tmod files can be inspected and stored only.
