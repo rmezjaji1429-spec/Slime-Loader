@@ -195,7 +195,7 @@ private fun installModPackage(context: android.content.Context, uri: Uri): Resul
                 require(rawName.isNotBlank() && !rawName.startsWith("/") && !rawName.startsWith("\\") && !rawName.contains('\\') && !rawName.contains(':') && !rawName.contains('\u0000')) {
                     "مسار ملف غير آمن داخل الحزمة"
                 }
-                val segments = rawName.split('/')
+                val segments = rawName.removeSuffix("/").split('/')
                 require(segments.none { it == ".." || it == "." || it.isBlank() }) { "الحزمة تحتوي على مسار غير آمن" }
 
                 val target = java.io.File(staging, rawName).canonicalFile
