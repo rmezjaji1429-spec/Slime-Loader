@@ -167,8 +167,11 @@ private data class InstalledMod(val uri: Uri, val label: String)
 
 private fun installModPackage(context: android.content.Context, uri: Uri): Result<InstalledMod> = runCatching {
     val filename = getDisplayName(context, uri)
+    if (filename.lowercase().endsWith(".tmod")) {
+        return@runCatching inspectAndStoreTmod(context, uri)
+    }
     require(filename.lowercase().endsWith(".bl") || filename.lowercase().endsWith(".bmod") || filename.lowercase().endsWith(".zip")) {
-        "الصيغة غير مدعومة؛ اختر .bl أو .bmod أو .zip"
+        "الصيغة غير مدعومة؛ اختر .bl أو .bmod أو .zip أو .tmod"
     }
 
     val modsRoot = java.io.File(context.filesDir, "mods")
@@ -256,6 +259,111 @@ private fun installModPackage(context: android.content.Context, uri: Uri): Resul
 
         val entrypointStatus = if (hasMainScript) "main.js موجود" else "main.js غير موجود"
         val label = "$name • $version • $id • $entrypointStatus • $fileCount ملف"
+        InstalledMod(Uri.fromFile(destination), label)
+    } catch (error: Throwable) {
+        staging.deleteRecursively()
+        throw error
+    }
+}
+
+
+/**
+ * Reads the public tModLoader container metadata without loading or executing
+ * any assembly. The original .tmod is preserved as an opaque file.
+ */
+private fun inspectAndStoreTmod(context: android.content.Context, uri: Uri): InstalledMod {
+    val modsRoot = java.io.File(context.filesDir, "mods")
+    require(modsRoot.exists() || modsRoot.mkdirs()) { "تعذر إنشاء مجلد المودات" }
+
+    val parsed = context.contentResolver.openInputStream(uri)?.use { raw ->
+        val input = java.io.DataInputStream(java.io.BufferedInputStream(raw))
+        fun read7BitEncodedInt(): Int {
+            var result = 0
+            var shift = 0
+            while (shift < 35) {
+                val value = input.readUnsignedByte()
+                result = result or ((value and 0x7f) shl shift)
+                if ((value and 0x80) == 0) return result
+                shift += 7
+            }
+            error("طول نص غير صالح داخل ملف tmod")
+        }
+        fun readTmodString(): String {
+            val length = read7BitEncodedInt()
+            require(length in 0..4096) { "نص طويل أو غير صالح داخل ملف tmod" }
+            val bytes = ByteArray(length)
+            input.readFully(bytes)
+            return String(bytes, Charsets.UTF_8)
+        }
+        fun skipFully(length: Int) {
+            var remaining = length
+            while (remaining > 0) {
+                val skipped = input.skipBytes(remaining)
+                if (skipped > 0) {
+                    remaining -= skipped
+                } else {
+                    if (input.read() < 0) error("ملف tmod ناقص أو تالف")
+                    remaining--
+                }
+            }
+        }
+
+        val header = ByteArray(4)
+        input.readFully(header)
+        require(String(header, Charsets.US_ASCII) == "TMOD") { "ترويسة ملف tmod غير صحيحة" }
+        val loaderVersion = readTmodString()
+        skipFully(20) // Stored package hash; inspected, not treated as trusted.
+        skipFully(256) // Mod Browser signature.
+        val declaredDataLength = input.readInt().toLong() and 0xffffffffL
+        require(declaredDataLength <= 256L * 1024 * 1024) { "حجم بيانات tmod يتجاوز الحد المسموح" }
+        val modName = readTmodString()
+        val modVersion = readTmodString()
+        val count = input.readInt()
+        require(count in 0..10000) { "عدد الملفات داخل tmod غير صالح" }
+
+        var dllCount = 0
+        var totalCompressed = 0L
+        repeat(count) {
+            val path = readTmodString()
+            val unpackedLength = input.readInt()
+            val compressedLength = input.readInt()
+            require(path.isNotBlank() && !path.startsWith("/") && !path.contains("\\\\") &&
+                !path.split('/').any { it == ".." || it == "." }) { "مسار غير آمن داخل tmod" }
+            require(unpackedLength >= 0 && compressedLength >= 0) { "حجم ملف غير صالح داخل tmod" }
+            require(unpackedLength <= 128 * 1024 * 1024 && compressedLength <= 128 * 1024 * 1024) {
+                "أحد ملفات tmod يتجاوز الحد المسموح"
+            }
+            totalCompressed += compressedLength.toLong()
+            require(totalCompressed <= 256L * 1024 * 1024) { "الحزمة أكبر من الحد المسموح" }
+            if (path.endsWith(".dll", ignoreCase = true)) dllCount++
+            skipFully(compressedLength)
+        }
+        require(modName.isNotBlank() && modName.length <= 120) { "اسم مود tmod غير صالح" }
+        require(modVersion.isNotBlank() && modVersion.length <= 40) { "إصدار مود tmod غير صالح" }
+        Triple(modName, modVersion, "$loaderVersion • $count ملف • $dllCount مكتبة DLL")
+    } ?: error("تعذر فتح ملف tmod")
+
+    val uid = java.util.UUID.randomUUID().toString()
+    val staging = java.io.File(modsRoot, ".staging-$uid")
+    require(staging.mkdirs()) { "تعذر تجهيز مساحة حفظ tmod" }
+    try {
+        val destinationFile = java.io.File(staging, "original.tmod")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            java.io.FileOutputStream(destinationFile).use { output ->
+                val buffer = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    require(total <= 256L * 1024 * 1024) { "ملف tmod أكبر من 256 ميغابايت" }
+                    output.write(buffer, 0, read)
+                }
+            }
+        } ?: error("تعذر إعادة فتح ملف tmod")
+        val destination = java.io.File(modsRoot, uid)
+        require(staging.renameTo(destination)) { "تعذر حفظ ملف tmod" }
+        val label = "${parsed.first} • ${parsed.second} • tModLoader ${parsed.third} • فحص فقط"
         InstalledMod(Uri.fromFile(destination), label)
     } catch (error: Throwable) {
         staging.deleteRecursively()
@@ -375,7 +483,7 @@ private fun ModsPage(
 ) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("مكتبة المودات", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text("استورد حزم .bl أو .bmod أو .zip بصيغة Bunny Loader الحالية.", color = Muted, fontSize = 12.sp)
+        Text("استورد .bl و.bmod و.zip، أو افحص ملفات tModLoader .tmod (بيانات فقط، دون تشغيل).", color = Muted, fontSize = 12.sp)
         Button(onClick = onPick, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)) {
             Icon(Icons.Default.Extension, contentDescription = null)
             Spacer(Modifier.width(8.dp))
