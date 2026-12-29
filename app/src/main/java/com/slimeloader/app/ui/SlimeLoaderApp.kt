@@ -239,6 +239,7 @@ private fun Pixel(color: Color) {
 
 @Composable
 private fun HomePage(modCount: Int, enabledCount: Int, gameInfo: TerrariaInstallInfo, onRefreshGame: () -> Unit) {
+    val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
@@ -266,6 +267,19 @@ private fun HomePage(modCount: Int, enabledCount: Int, gameInfo: TerrariaInstall
                     Text("معرّف الحزمة: com.and.games505.TerrariaPaid", color = Muted, fontSize = 10.sp)
                 } else {
                     Text("تأكد أن Terraria مثبتة من Google Play.", color = Muted, fontSize = 11.sp)
+                }
+                if (gameInfo.installed) {
+                    Button(
+                        onClick = {
+                            context.packageManager.getLaunchIntentForPackage("com.and.games505.TerrariaPaid")?.let { intent ->
+                                context.startActivity(intent)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)
+                    ) {
+                        Text("تشغيل Terraria")
+                    }
                 }
                 OutlinedButton(onClick = onRefreshGame, modifier = Modifier.fillMaxWidth()) {
                     Text("إعادة فحص اللعبة", color = Cyan)
@@ -387,7 +401,7 @@ private fun SettingsPage(modCount: Int, enabledCount: Int) {
         StatusTile("الملفات المحفوظة", modCount.toString(), Modifier.fillMaxWidth())
         StatusTile("المودات المحددة كتفعيل", enabledCount.toString(), Modifier.fillMaxWidth())
         Text("يتم حفظ قائمة الملفات وحالات التفعيل محليًا على جهازك.", color = Muted, fontSize = 12.sp)
-        Text("إصدار التطبيق: 0.3.0 (تجريبي)", color = Gold, fontSize = 12.sp)
+        Text("إصدار التطبيق: 0.4.0 (تجريبي)", color = Gold, fontSize = 12.sp)
         Text("تنبيه: لا يوجد حتى الآن محرك لتشغيل المودات داخل Terraria.", color = Muted, fontSize = 11.sp)
     }
 }
