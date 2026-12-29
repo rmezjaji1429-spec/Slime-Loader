@@ -66,3 +66,11 @@ This is a CI-hosted prototype, not an Android runtime. It must not be described
 as support for PC `.tmod` packages or as Terraria integration. Android runtime
 hosting, isolation, package compatibility, and a legitimate game adapter remain
 separate uncompleted milestones.
+
+## PC package inspection milestone
+
+The Android importer can now identify and store a PC `.tmod` package after
+reading its container metadata. It deliberately treats the package as opaque:
+no DLL is extracted or loaded. Parser tests cover the metadata table ordering,
+invalid headers, and path traversal rejection. This does not provide tModLoader
+API compatibility or in-game mod execution.
