@@ -1,54 +1,37 @@
-# Slime Kotlin ↔ C# bridge design
+# Slime Kotlin ↔ C# bridge
 
-Design checkpoint: 2026-12-29
+Updated: 2026-12-29
 
-## Decision
+## Transport prototype
 
-Use a versioned, transport-neutral request/response contract first. Do not couple the contract to JNI, Binder, sockets, or a specific .NET hosting implementation until the Android runtime probe has been built and tested on a real ARM64 device.
+The first transport prototype uses Android Messenger IPC between:
+- Kotlin app package: `com.slimeloader.app`
+- .NET Android probe package: `com.slimeloader.managedprobe`
 
-The first transport adapter will be selected after the probe:
-- If the managed runtime can be hosted in the existing app through a supported .NET Android packaging model, use an in-process adapter.
-- Otherwise, keep the managed runtime as a separately installed Android service and evaluate Android Binder IPC with explicit package identity and signature-level permission checks. Do not expose an unauthenticated exported service.
+The C# probe exposes a read-only Messenger service. The service is protected by the Android signature-level permission `com.slimeloader.permission.MANAGED_BRIDGE`; the Kotlin app requests that permission. Android grants it only when both packages are signed by the same certificate. If the signatures do not match, binding must fail closed.
 
-## Protocol v1
+The Kotlin client uses an explicit component name, a 5-second timeout, request correlation IDs, response validation, and cancellation cleanup.
 
-Each request contains:
-- `protocolVersion`: currently 1.
-- `requestId`: caller-generated correlation identifier.
-- `operation`: one of the allow-listed operations.
-- `payload`: bounded text payload (maximum 16 KiB).
+## Protocol v1 operations
 
-Each response contains:
-- `protocolVersion`, matching `requestId`, `ok`, `status`, bounded `payload`, and optional `errorCode`.
+- `runtime.hello`: returns a protocol greeting.
+- `runtime.health`: returns a synthetic probe health response.
+- `component.list`: returns an empty list.
 
-Initial allow-list is intentionally read-only:
-- `runtime.hello`
-- `runtime.health`
-- `component.list`
+These are diagnostic-only operations. No mod assembly loading, arbitrary code execution, filesystem access, process access, or Terraria integration is exposed.
 
-No arbitrary method invocation, assembly loading, filesystem access, process access, or Terraria API is exposed by protocol v1.
+## Important build/install requirement
 
-## Validation and safety
+Both APKs must be signed with the same persistent signing certificate. Debug APKs produced by different machines or workflows may not share a certificate. A signature mismatch is an expected security rejection, not a reason to weaken the permission. The CI pipeline must eventually sign both artifacts with the same configured key before device-level IPC testing.
 
-- Reject unknown protocol versions and operations.
-- Reject empty/oversized request identifiers.
-- Reject payloads larger than 16 KiB.
-- Require response correlation IDs to match.
-- Require a stable error code on failed responses.
-- Keep all component execution disabled until runtime isolation, cancellation, timeouts, memory limits, and a permission model have been designed and tested.
+## Current limitations
 
-## Implemented files
+This is a transport implementation, not proof of a successful device connection. It must compile, both APKs must be installed with matching signatures, and the hello/health calls must be tested on an ARM64 Android device. The service is a separate managed probe app, not yet embedded in the main Slime Loader package.
 
-- Kotlin contract: `app/src/main/java/com/slimeloader/app/runtime/bridge/BridgeProtocol.kt`
-- Kotlin unit tests: `app/src/test/java/com/slimeloader/app/runtime/bridge/BridgeProtocolTest.kt`
-- Matching C# contract: `runtime/csharp/SlimeLoader.CSharpApi/Bridge/BridgeContracts.cs`
+## Next acceptance steps
 
-This is a protocol and validation milestone, not a live bridge. No transport is connected yet, and no mod code is executed.
-
-## Acceptance tests before transport
-
-1. Kotlin and C# implementations agree on protocol version, operation names, and size limits.
-2. Invalid messages are rejected on both sides.
-3. A real Android runtime probe responds to hello/health through the chosen authenticated transport.
-4. The main Slime app can detect runtime absence and fail closed without crashing.
-5. Only then consider a minimal, harmless managed component API.
+1. Build both apps.
+2. Configure one persistent signing certificate for both.
+3. Install both on one device.
+4. Verify `runtime.hello` and `runtime.health`.
+5. Add a harmless component registration contract only after transport verification.
