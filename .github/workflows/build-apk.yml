@@ -38,6 +38,19 @@ jobs:
       - name: Build and test C# host API prototype
         run: dotnet run --project runtime/csharp/SmokeTest/SmokeTest.csproj --configuration Release
 
+      - name: Install .NET Android workload
+        run: dotnet workload install android
+
+      - name: Build Android C# runtime probe
+        run: dotnet build runtime/android/ManagedRuntimeProbe/ManagedRuntimeProbe.csproj --configuration Release
+
+      - name: Upload Android C# runtime probe
+        uses: actions/upload-artifact@v4
+        with:
+          name: slime-managed-runtime-probe
+          path: runtime/android/ManagedRuntimeProbe/bin/Release/net10.0-android/*.apk
+          if-no-files-found: error
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
