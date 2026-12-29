@@ -65,14 +65,14 @@ fun SlimeLoaderApp() {
             }
             val accepted = mutableListOf<Uri>()
             uris.forEach { uri ->
-                val result = inspectModPackage(context, uri)
+                val result = installModPackage(context, uri)
                 if (result.isSuccess) {
-                    val label = result.getOrThrow()
-                    accepted += uri
-                    modLabels = modLabels + (uri.toString() to label)
-                    addLog("تم التحقق من الحزمة: $label")
+                    val installed = result.getOrThrow()
+                    accepted += installed.uri
+                    modLabels = modLabels + (installed.uri.toString() to installed.label)
+                    addLog("تم تثبيت الحزمة محليًا: ${installed.label}")
                 } else {
-                    addLog("تعذر استيراد ${getDisplayName(context, uri)}: ${result.exceptionOrNull()?.message ?: "حزمة غير صالحة"}")
+                    addLog("تعذر تثبيت ${getDisplayName(context, uri)}: ${result.exceptionOrNull()?.message ?: "حزمة غير صالحة"}")
                 }
             }
             val fresh = accepted.filterNot { it in selectedMods }
@@ -134,7 +134,7 @@ fun SlimeLoaderApp() {
                     fileName = { uri -> modLabels[uri.toString()] ?: getDisplayName(context, uri) },
                     onPick = { picker.launch(arrayOf("*/*")) },
                     onToggle = { uri -> enabledMods = if (uri.toString() in enabledMods) enabledMods - uri.toString() else enabledMods + uri.toString() },
-                    onRemove = { uri -> selectedMods = selectedMods.filterNot { it == uri }; enabledMods = enabledMods - uri.toString(); addLog("تم حذف ${getDisplayName(context, uri)} من المكتبة.") }
+                    onRemove = { uri -> selectedMods = selectedMods.filterNot { it == uri }; enabledMods = enabledMods - uri.toString(); removeInstalledPackage(uri); modLabels = modLabels - uri.toString(); addLog("تم حذف الحزمة من المكتبة المحلية.") }
                 )
                 Page.Logs -> LogsPage(logs = logs, onClear = { logs = "تم مسح السجل." })
                 Page.Settings -> SettingsPage(modCount = selectedMods.size, enabledCount = enabledMods.size)
@@ -163,61 +163,115 @@ private fun checkTerrariaInstall(context: android.content.Context): TerrariaInst
     }
 }
 
-private fun inspectModPackage(context: android.content.Context, uri: Uri): Result<String> = runCatching {
+private data class InstalledMod(val uri: Uri, val label: String)
+
+private fun installModPackage(context: android.content.Context, uri: Uri): Result<InstalledMod> = runCatching {
     val filename = getDisplayName(context, uri)
     require(filename.lowercase().endsWith(".bl") || filename.lowercase().endsWith(".bmod") || filename.lowercase().endsWith(".zip")) {
         "الصيغة غير مدعومة؛ اختر .bl أو .bmod أو .zip"
     }
-    val input = context.contentResolver.openInputStream(uri) ?: error("تعذر فتح الملف")
-    var manifestText: String? = null
-    var hasMainScript = false
-    var fileCount = 0
-    java.util.zip.ZipInputStream(input).use { stream ->
-        var entry = stream.nextEntry
-        var entryCount = 0
-        while (entry != null) {
-            entryCount++
-            require(entryCount <= 10000) { "الحزمة تحتوي على عدد كبير جدًا من الملفات" }
-            val entryName = entry.name.trimStart('/')
-            if (!entry.isDirectory) {
+
+    val modsRoot = java.io.File(context.filesDir, "mods")
+    require(modsRoot.exists() || modsRoot.mkdirs()) { "تعذر إنشاء مجلد المودات" }
+    val staging = java.io.File(modsRoot, ".staging-${java.util.UUID.randomUUID()}")
+    require(staging.mkdirs()) { "تعذر تجهيز مساحة التثبيت" }
+
+    try {
+        var manifestText: String? = null
+        var manifestRelativePath: String? = null
+        var hasMainScript = false
+        var fileCount = 0
+        var totalBytes = 0L
+        val buffer = ByteArray(8192)
+
+        val input = context.contentResolver.openInputStream(uri) ?: error("تعذر فتح الملف")
+        java.util.zip.ZipInputStream(input).use { stream ->
+            var entry = stream.nextEntry
+            while (entry != null) {
                 fileCount++
-                val isManifest = entryName == "manifest.json" ||
-                    (entryName.count { it == '/' } == 1 && entryName.substringAfter('/') == "manifest.json")
-                if (isManifest && manifestText == null) {
-                    val output = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(4096)
-                    var total = 0
-                    while (true) {
-                        val count = stream.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        require(total <= 512 * 1024) { "ملف manifest.json أكبر من الحد المسموح" }
-                        output.write(buffer, 0, count)
-                    }
-                    manifestText = output.toString(Charsets.UTF_8.name())
-                } else if (entryName == "content/main.js" || entryName.endsWith("/content/main.js")) {
-                    hasMainScript = true
-                    // Do not execute or load script contents during inspection.
-                    while (stream.read(ByteArray(4096)) >= 0) { }
+                require(fileCount <= 2000) { "الحزمة تحتوي على ملفات كثيرة جدًا" }
+
+                val rawName = entry.name
+                require(rawName.isNotBlank() && !rawName.startsWith("/") && !rawName.startsWith("\\") && !rawName.contains('\\') && !rawName.contains(':') && !rawName.contains('\u0000')) {
+                    "مسار ملف غير آمن داخل الحزمة"
                 }
+                val segments = rawName.split('/')
+                require(segments.none { it == ".." || it == "." || it.isBlank() }) { "الحزمة تحتوي على مسار غير آمن" }
+
+                val target = java.io.File(staging, rawName).canonicalFile
+                val stagingPrefix = staging.canonicalPath + java.io.File.separator
+                require(target.canonicalPath.startsWith(stagingPrefix) || target.canonicalFile == staging.canonicalFile) {
+                    "مسار ملف خارج مجلد الحزمة"
+                }
+
+                if (entry.isDirectory) {
+                    require(target.mkdirs() || target.isDirectory) { "تعذر إنشاء مجلد داخل الحزمة" }
+                } else {
+                    target.parentFile?.let { require(it.mkdirs() || it.isDirectory) { "تعذر إنشاء مجلد ملف" } }
+                    val isManifest = rawName == "manifest.json" ||
+                        (segments.size == 2 && segments.last() == "manifest.json")
+                    val isMain = rawName == "content/main.js" ||
+                        (segments.size >= 3 && segments.takeLast(2) == listOf("content", "main.js"))
+                    java.io.FileOutputStream(target).use { output ->
+                        var entryBytes = 0L
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            entryBytes += count
+                            totalBytes += count
+                            require(entryBytes <= 32L * 1024 * 1024) { "أحد ملفات الحزمة أكبر من 32 ميغابايت" }
+                            require(totalBytes <= 128L * 1024 * 1024) { "حجم الحزمة بعد فك الضغط يتجاوز 128 ميغابايت" }
+                            if (isManifest) {
+                                require(entryBytes <= 512L * 1024) { "ملف manifest.json أكبر من الحد المسموح" }
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                    if (isManifest && manifestText == null) {
+                        manifestText = target.readText(Charsets.UTF_8)
+                        manifestRelativePath = rawName
+                    }
+                    if (isMain) hasMainScript = true
+                }
+                stream.closeEntry()
+                entry = stream.nextEntry
             }
-            stream.closeEntry()
-            entry = stream.nextEntry
+        }
+
+        val json = org.json.JSONObject(manifestText ?: error("لم يتم العثور على manifest.json"))
+        val uid = json.optString("uid")
+        val id = json.optString("id")
+        val name = json.optString("name")
+        val version = json.optString("version")
+        val formatVersion = json.optInt("blVersion", -1)
+        require(uid.matches(Regex("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"))) { "معرّف uid غير صالح" }
+        require(id.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,63}"))) { "معرّف id غير صالح" }
+        require(name.isNotBlank() && name.length <= 120) { "اسم المود غير صالح" }
+        require(version.isNotBlank() && version.length <= 40) { "رقم إصدار المود غير صالح" }
+        require(formatVersion == 3) { "صيغة الحزمة غير مدعومة؛ المطلوب blVersion 3" }
+
+        val destination = java.io.File(modsRoot, uid)
+        if (destination.exists()) require(destination.deleteRecursively()) { "تعذر استبدال النسخة المحلية السابقة" }
+        require(staging.renameTo(destination)) { "تعذر إكمال تثبيت الحزمة" }
+
+        val entrypointStatus = if (hasMainScript) "main.js موجود" else "main.js غير موجود"
+        val label = "$name • $version • $id • $entrypointStatus • $fileCount ملف"
+        InstalledMod(Uri.fromFile(destination), label)
+    } catch (error: Throwable) {
+        staging.deleteRecursively()
+        throw error
+    }
+}
+
+private fun removeInstalledPackage(uri: Uri) {
+    if (uri.scheme == "file") {
+        val directory = uri.path?.let(::java.io.File) ?: return
+        val canonical = directory.canonicalFile
+        val parent = canonical.parentFile ?: return
+        if (parent.name == "mods" && canonical.name.matches(Regex("(?i)[0-9a-f-]{36}"))) {
+            canonical.deleteRecursively()
         }
     }
-    val json = org.json.JSONObject(manifestText ?: error("لم يتم العثور على manifest.json"))
-    val uid = json.optString("uid")
-    val id = json.optString("id")
-    val name = json.optString("name")
-    val version = json.optString("version")
-    val formatVersion = json.optInt("blVersion", -1)
-    require(uid.matches(Regex("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"))) { "معرّف uid غير صالح" }
-    require(id.matches(Regex("[A-Za-z][A-Za-z0-9_]{0,63}"))) { "معرّف id غير صالح" }
-    require(name.isNotBlank()) { "اسم المود غير موجود" }
-    require(version.isNotBlank()) { "رقم إصدار المود غير موجود" }
-    require(formatVersion == 3) { "صيغة الحزمة غير مدعومة؛ المطلوب blVersion 3" }
-    val entrypointStatus = if (hasMainScript) "main.js موجود" else "main.js غير موجود"
-    "$name • $version • $id • $entrypointStatus • $fileCount ملف"
 }
 
 private fun getDisplayName(context: android.content.Context, uri: Uri): String {
@@ -350,7 +404,7 @@ private fun ModsPage(
                 }
             }
         }
-        Text("يتم التحقق من بيانات الحزمة وصيغة blVersion 3. التفعيل يحفظ اختيارك فقط؛ تشغيل المودات داخل Terraria غير متاح بعد.", color = Muted, fontSize = 11.sp)
+        Text("تُثبّت الحزم داخل مساحة Slime Loader الخاصة وتُفحص المسارات والأحجام. مفاتيح التفعيل تحفظ اختيارك فقط؛ تشغيل المودات داخل Terraria يحتاج محرك تشغيل مستقل.", color = Muted, fontSize = 11.sp)
     }
 }
 
