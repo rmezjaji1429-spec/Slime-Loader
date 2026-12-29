@@ -300,7 +300,7 @@ private fun inspectAndStoreTmod(context: android.content.Context, uri: Uri): Ins
         val destination = java.io.File(modsRoot, uid)
         require(staging.renameTo(destination)) { "تعذر حفظ ملف tmod" }
         val label = "${parsed.modName} • ${parsed.modVersion} • tModLoader ${parsed.tmodLoaderVersion} • ${parsed.fileCount} ملف • ${parsed.dllCount} DLL • فحص فقط"
-        InstalledMod(Uri.fromFile(destination), label)
+        return InstalledMod(Uri.fromFile(destination), label)
     } catch (error: Throwable) {
         staging.deleteRecursively()
         throw error
