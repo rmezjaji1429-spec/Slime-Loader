@@ -48,7 +48,7 @@ fun SlimeLoaderApp() {
     LaunchedEffect(selectedMods) { prefs.edit().putStringSet("mods", selectedMods.map { it.toString() }.toSet()).apply() }
     LaunchedEffect(enabledMods) { prefs.edit().putStringSet("enabled_mods", enabledMods).apply() }
     LaunchedEffect(logs) { prefs.edit().putString("logs", logs.take(5000)).apply() }
-    fun addLog(message: String) { logs = (message + "\\n" + logs).take(5000) }
+    fun addLog(message: String) { logs = (message + "\n" + logs).take(5000) }
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
