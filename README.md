@@ -19,3 +19,4 @@ See [Runtime Architecture](docs/RUNTIME_ARCHITECTURE.md) for the runtime plan, a
 ## Build
 
 GitHub Actions builds the Android APK. See the Releases page for available builds.
+- Reads basic metadata from PC tModLoader `.tmod` packages and stores them without executing their assemblies.
