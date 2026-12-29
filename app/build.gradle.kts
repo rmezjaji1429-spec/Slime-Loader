@@ -13,8 +13,8 @@ android {
         applicationId = "com.slimeloader.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.7.1"
+        versionCode = 8
+        versionName = "0.8.0"
 
         externalNativeBuild {
             cmake {
@@ -70,6 +70,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }
