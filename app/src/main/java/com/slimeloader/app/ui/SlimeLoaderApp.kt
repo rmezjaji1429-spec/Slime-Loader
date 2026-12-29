@@ -155,7 +155,7 @@ private fun inspectModPackage(context: android.content.Context, uri: Uri): Resul
     zip.use { stream ->
         var entry = stream.nextEntry
         while (entry != null) {
-            val name = entry.name.replace('\\\\', '/')
+            val name = entry.name
             val isManifest = name == "manifest.json" ||
                 (name.count { it == '/' } == 1 && name.substringAfter('/') == "manifest.json")
             if (!entry.isDirectory && isManifest) {
