@@ -14,7 +14,7 @@ Build an original, maintainable mod-loading system for Terraria Mobile. The curr
 ## Required architecture
 
 1. **Package layer** — validate manifests, dependencies, package versions, entry points, and file integrity. Keep extraction isolated from execution.
-2. **Runtime core** — an independently implemented, constrained JavaScript runtime with explicit resource limits, error reporting, and a documented host API. It must not receive unrestricted Android or filesystem access.
+2. **Runtime core** — separate, constrained runtime profiles for supported JavaScript packages and (if the Android proof of concept succeeds) standalone C# components. Each profile needs explicit resource limits, error reporting, and a documented host API. Runtime availability does not imply Terraria API compatibility.
 3. **Terraria adapter** — a separately versioned integration contract for a supported Terraria build. It translates game events and content registration to the runtime API. If no authorized and technically supportable integration point exists, this component remains unavailable.
 4. **Asset service** — resolves mod assets through validated package-relative paths and applies them only through supported game integration points.
 5. **Lifecycle and dependency manager** — loads enabled packages in deterministic dependency order, handles failures, and unloads or disables a mod without corrupting the game session.
@@ -30,6 +30,7 @@ Build an original, maintainable mod-loading system for Terraria Mobile. The curr
 
 ### Phase B — standalone runtime tests
 - Implement and test package metadata, dependency resolution, runtime lifecycle, resource limits, and error handling without connecting to Terraria.
+- Evaluate a minimal Android-hosted C# proof of concept separately from the JavaScript runtime; see [PC C# mod compatibility](PC_MOD_COMPATIBILITY.md).
 - Use synthetic test APIs and sample packages so runtime behavior can be tested safely and repeatably.
 
 ### Phase C — game adapter
