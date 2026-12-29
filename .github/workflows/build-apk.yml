@@ -26,8 +26,30 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Prepare signing mode
+        id: signing
+        shell: bash
+        env:
+          SLIME_KEYSTORE_BASE64: ${{ secrets.SLIME_KEYSTORE_BASE64 }}
+          SLIME_STORE_PASSWORD: ${{ secrets.SLIME_STORE_PASSWORD }}
+          SLIME_KEY_ALIAS: ${{ secrets.SLIME_KEY_ALIAS }}
+          SLIME_KEY_PASSWORD: ${{ secrets.SLIME_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$SLIME_KEYSTORE_BASE64" && -n "$SLIME_STORE_PASSWORD" && -n "$SLIME_KEY_ALIAS" && -n "$SLIME_KEY_PASSWORD" ]]; then
+            echo "$SLIME_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/slime-upload.jks"
+            echo "variant=Release" >> "$GITHUB_OUTPUT"
+          else
+            echo "Signing secrets are not configured; producing a DEBUG build."
+            echo "variant=Debug" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build APK
+        env:
+          SLIME_KEYSTORE_PATH: ${{ runner.temp }}/slime-upload.jks
+          SLIME_STORE_PASSWORD: ${{ secrets.SLIME_STORE_PASSWORD }}
+          SLIME_KEY_ALIAS: ${{ secrets.SLIME_KEY_ALIAS }}
+          SLIME_KEY_PASSWORD: ${{ secrets.SLIME_KEY_PASSWORD }}
+        run: gradle --no-daemon assemble${{ steps.signing.outputs.variant }}
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -36,7 +58,10 @@ jobs:
           name: Slime Loader - Latest APK
           prerelease: true
           make_latest: false
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: app/build/outputs/apk/${{ steps.signing.outputs.variant == 'Release' && 'release/app-release.apk' || 'debug/app-debug.apk' }}
           body: |
             Automatic development build of Slime Loader.
-            This is an early UI prototype; mod loading and Terraria launching are not implemented yet.
+            Version 0.4.0.
+            If signing secrets are configured, this APK uses the persistent release key.
+            Otherwise, this is a debug build and may not update an APK signed with a different key.
+            Mod execution inside Terraria is not implemented yet.
