@@ -1,7 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="com.slimeloader.permission.MANAGED_BRIDGE" />
     <queries>
         <package android:name="com.and.games505.TerrariaPaid" />
+        <package android:name="com.slimeloader.managedprobe" />
     </queries>
     <application
         android:allowBackup="true"
