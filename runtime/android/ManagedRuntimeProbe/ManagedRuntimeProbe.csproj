@@ -5,6 +5,7 @@
     <RootNamespace>SlimeLoader.ManagedRuntimeProbe</RootNamespace>
     <ApplicationId>com.slimeloader.managedprobe</ApplicationId>
     <ApplicationTitle>Slime Managed Runtime Probe</ApplicationTitle>
+    <AndroidManifest>AndroidManifest.xml</AndroidManifest>
     <SupportedOSPlatformVersion>23.0</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
