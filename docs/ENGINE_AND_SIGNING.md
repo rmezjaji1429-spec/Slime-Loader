@@ -4,6 +4,12 @@
 
 The importer accepts `.bl`, `.bmod`, and `.zip` archives and checks the Bunny Loader package manifest fields used by format version 3: `uid`, `id`, `name`, `version`, and `blVersion`. This is package inspection only. It does not execute JavaScript or C# from the archive and does not install anything into Terraria.
 
+## Local package installation
+
+Validated packages are extracted into the app's private files directory under `files/mods/<uid>`. Extraction rejects absolute paths, parent-directory traversal, suspicious path segments, excessive entry counts, oversized individual files, and archives exceeding the configured uncompressed-size limit. The importer stages extraction before replacing the installed copy. Removing a package from the app removes its private extracted folder.
+
+This is local package management only. The app still does not execute mod scripts, inject code into Terraria, or expose a Terraria API to mods.
+
 ## Runtime integration status
 
 A working Terraria runtime is a separate native integration project. It needs a version-specific bridge to the installed game, a controlled mod runtime, asset loading, lifecycle management, and compatibility testing on real devices. The current Android app does not contain that bridge. Do not report a mod as running just because it appears in the library or its switch is on.
