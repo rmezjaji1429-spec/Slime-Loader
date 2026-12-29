@@ -21,6 +21,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build and test C# host API prototype
+        run: dotnet run --project runtime/csharp/SmokeTest/SmokeTest.csproj --configuration Release
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
