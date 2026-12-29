@@ -323,12 +323,16 @@ private fun inspectAndStoreTmod(context: android.content.Context, uri: Uri): Ins
 
         var dllCount = 0
         var totalCompressed = 0L
+        val compressedLengths = ArrayList<Int>(count)
         repeat(count) {
             val path = readTmodString()
             val unpackedLength = input.readInt()
             val compressedLength = input.readInt()
-            require(path.isNotBlank() && !path.startsWith("/") && !path.contains("\\\\") &&
-                !path.split('/').any { it == ".." || it == "." }) { "مسار غير آمن داخل tmod" }
+            require(path.isNotBlank() && !path.startsWith("/") && !path.contains('\\') &&
+                !path.contains(':') && !path.contains('\u0000') &&
+                !path.split('/').any { it.isBlank() || it == ".." || it == "." }) {
+                "مسار غير آمن داخل tmod"
+            }
             require(unpackedLength >= 0 && compressedLength >= 0) { "حجم ملف غير صالح داخل tmod" }
             require(unpackedLength <= 128 * 1024 * 1024 && compressedLength <= 128 * 1024 * 1024) {
                 "أحد ملفات tmod يتجاوز الحد المسموح"
@@ -336,8 +340,11 @@ private fun inspectAndStoreTmod(context: android.content.Context, uri: Uri): Ins
             totalCompressed += compressedLength.toLong()
             require(totalCompressed <= 256L * 1024 * 1024) { "الحزمة أكبر من الحد المسموح" }
             if (path.endsWith(".dll", ignoreCase = true)) dllCount++
-            skipFully(compressedLength)
+            compressedLengths += compressedLength
         }
+        // tMod files store the complete entry table first, followed by all
+        // compressed payloads in the same order.
+        compressedLengths.forEach(::skipFully)
         require(modName.isNotBlank() && modName.length <= 120) { "اسم مود tmod غير صالح" }
         require(modVersion.isNotBlank() && modVersion.length <= 40) { "إصدار مود tmod غير صالح" }
         Triple(modName, modVersion, "$loaderVersion • $count ملف • $dllCount مكتبة DLL")
