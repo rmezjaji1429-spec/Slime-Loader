@@ -40,8 +40,15 @@ private enum class Page(val label: String) {
 @Composable
 fun SlimeLoaderApp() {
     var page by remember { mutableStateOf(Page.Home) }
-    var selectedMods by remember { mutableStateOf<List<Uri>>(emptyList()) }
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("slime_loader", android.content.Context.MODE_PRIVATE) }
+    var selectedMods by remember { mutableStateOf(prefs.getStringSet("mods", emptySet())!!.map { Uri.parse(it) }) }
+    var enabledMods by remember { mutableStateOf(prefs.getStringSet("enabled_mods", emptySet())!!.toSet()) }
+    var logs by remember { mutableStateOf(prefs.getString("logs", "تم تشغيل Slime Loader.") ?: "تم تشغيل Slime Loader.") }
+    LaunchedEffect(selectedMods) { prefs.edit().putStringSet("mods", selectedMods.map { it.toString() }.toSet()).apply() }
+    LaunchedEffect(enabledMods) { prefs.edit().putStringSet("enabled_mods", enabledMods).apply() }
+    LaunchedEffect(logs) { prefs.edit().putString("logs", logs.take(5000)).apply() }
+    fun addLog(message: String) { logs = (message + "\\n" + logs).take(5000) }
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -53,7 +60,9 @@ fun SlimeLoaderApp() {
                     )
                 }
             }
-            selectedMods = (selectedMods + uris).distinct()
+            val fresh = uris.filterNot { it in selectedMods }
+            selectedMods = (selectedMods + fresh).distinct()
+            if (fresh.isNotEmpty()) addLog("تم استيراد ${fresh.size} ملف/ملفات.")
         }
     }
 
@@ -103,14 +112,18 @@ fun SlimeLoaderApp() {
             Spacer(Modifier.height(22.dp))
 
             when (page) {
-                Page.Home -> HomePage(selectedMods.size)
+                Page.Home -> HomePage(selectedMods.size, enabledMods.size)
                 Page.Mods -> ModsPage(
                     mods = selectedMods,
+                    enabledMods = enabledMods,
                     fileName = { uri -> getDisplayName(context, uri) },
                     onPick = { picker.launch(arrayOf("*/*")) },
-                    onRemove = { uri -> selectedMods = selectedMods.filterNot { it == uri } }
+                    onToggle = { uri -> enabledMods = if (uri.toString() in enabledMods) enabledMods - uri.toString() else enabledMods + uri.toString() },
+                    onRemove = { uri -> selectedMods = selectedMods.filterNot { it == uri }; enabledMods = enabledMods - uri.toString(); addLog("تم حذف ${getDisplayName(context, uri)} من المكتبة.") }
                 )
-                else -> EmptyPage(page.label)
+                Page.Logs -> LogsPage(logs = logs, onClear = { logs = "تم مسح السجل." })
+                Page.Settings -> SettingsPage(modCount = selectedMods.size, enabledCount = enabledMods.size)
+                Page.Downloads -> EmptyPage(page.label)
             }
         }
     }
@@ -146,7 +159,7 @@ private fun Pixel(color: Color) {
 }
 
 @Composable
-private fun HomePage(modCount: Int) {
+private fun HomePage(modCount: Int, enabledCount: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
@@ -163,7 +176,7 @@ private fun HomePage(modCount: Int) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatusTile("المودات المستوردة", modCount.toString(), Modifier.weight(1f))
-            StatusTile("تشغيل المودات", "غير مفعّل", Modifier.weight(1f))
+            StatusTile("المودات المفعّلة", enabledCount.toString(), Modifier.weight(1f))
         }
         Text("الوصول السريع", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         QuickCard("المودات", "استيراد ملفات المودات من جهازك")
@@ -176,8 +189,10 @@ private fun HomePage(modCount: Int) {
 @Composable
 private fun ModsPage(
     mods: List<Uri>,
+    enabledMods: Set<String>,
     fileName: (Uri) -> String,
     onPick: () -> Unit,
+    onToggle: (Uri) -> Unit,
     onRemove: (Uri) -> Unit
 ) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -200,14 +215,18 @@ private fun ModsPage(
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Extension, contentDescription = null, tint = Cyan)
                             Spacer(Modifier.width(10.dp))
-                            Text(fileName(uri), color = Color.White, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                            Column(Modifier.weight(1f)) {
+                                Text(fileName(uri), color = Color.White, fontSize = 12.sp)
+                                Text(if (uri.toString() in enabledMods) "مفعّل" else "متوقف", color = if (uri.toString() in enabledMods) Cyan else Muted, fontSize = 10.sp)
+                            }
+                            Switch(checked = uri.toString() in enabledMods, onCheckedChange = { onToggle(uri) })
                             TextButton(onClick = { onRemove(uri) }) { Text("حذف", color = Gold) }
                         }
                     }
                 }
             }
         }
-        Text("ملاحظة: هذه الخطوة تستورد الملفات وتعرضها فقط؛ لا يتم تثبيت المود أو تشغيله داخل اللعبة بعد.", color = Muted, fontSize = 11.sp)
+        Text("التفعيل يحفظ اختيارك داخل Slime Loader فقط. تحميل المود داخل Terraria غير متاح حتى الآن.", color = Muted, fontSize = 11.sp)
     }
 }
 
@@ -245,5 +264,32 @@ private fun EmptyPage(title: String) {
             Spacer(Modifier.height(8.dp))
             Text("هذا القسم قيد التطوير.", color = Muted, fontSize = 13.sp)
         }
+    }
+}
+
+
+@Composable
+private fun LogsPage(logs: String, onClear: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("سجل التطبيق", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("آخر نشاطات التطبيق", color = Muted, modifier = Modifier.weight(1f), fontSize = 12.sp)
+            TextButton(onClick = onClear) { Text("مسح السجل", color = Gold) }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+            Text(logs, color = Muted, modifier = Modifier.padding(14.dp), fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(modCount: Int, enabledCount: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("الإعدادات", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        StatusTile("الملفات المحفوظة", modCount.toString(), Modifier.fillMaxWidth())
+        StatusTile("المودات المحددة كتفعيل", enabledCount.toString(), Modifier.fillMaxWidth())
+        Text("يتم حفظ قائمة الملفات وحالات التفعيل محليًا على جهازك.", color = Muted, fontSize = 12.sp)
+        Text("إصدار التطبيق: 0.3.0 (تجريبي)", color = Gold, fontSize = 12.sp)
+        Text("تنبيه: لا يوجد حتى الآن محرك لتشغيل المودات داخل Terraria.", color = Muted, fontSize = 11.sp)
     }
 }
