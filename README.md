@@ -24,3 +24,5 @@ GitHub Actions builds the Android APK. See the Releases page for available build
 ### Stable Android update signing
 
 For install-over-existing updates, configure the repository Actions secrets `SLIME_KEYSTORE_BASE64`, `SLIME_STORE_PASSWORD`, `SLIME_KEY_ALIAS`, and `SLIME_KEY_PASSWORD` with the same private signing keystore for every build. Never commit the keystore or its passwords to the repository. Builds without all four secrets use the debug variant and may not update an APK signed with a different certificate.
+
+- [Kotlin ↔ C# Bridge Design](docs/BRIDGE_DESIGN.md): protocol v1, validation rules, and transport decision.
