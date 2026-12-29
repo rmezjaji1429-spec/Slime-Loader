@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <permission
+      android:name="com.slimeloader.permission.MANAGED_BRIDGE"
+      android:protectionLevel="signature" />
+  <application android:allowBackup="false">
+    <service
+        android:name="com.slimeloader.managedprobe.BridgeService"
+        android:exported="true"
+        android:permission="com.slimeloader.permission.MANAGED_BRIDGE" />
+  </application>
+</manifest>
