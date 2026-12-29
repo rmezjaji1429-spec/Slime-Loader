@@ -12,8 +12,8 @@ android {
         applicationId = "com.slimeloader.app"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.3.0"
+        versionCode = 3
+        versionName = "0.4.0"
     }
 
     compileOptions {
@@ -23,6 +23,25 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("SLIME_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("SLIME_STORE_PASSWORD")
+                keyAlias = System.getenv("SLIME_KEY_ALIAS")
+                keyPassword = System.getenv("SLIME_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures {
